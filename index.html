@@ -1182,11 +1182,9 @@ function lUpdate(){
       }
       yLabels.push((y+1)+'년');yPrin.push(yp);yInt.push(yi);
     }
-    const intRatio=A>0?((totalInt/A)*100).toFixed(1):0;
     document.getElementById('l-monthly').textContent=fmt(Math.round(M));
     document.getElementById('l-totalPay').textContent=fmt(Math.round(M)*months);
     document.getElementById('l-totalInt').textContent=fmt(totalInt);
-    document.getElementById('lIntRatio').textContent=intRatio+'%';
   } else {
     // 원금균등
     const prinPerMonth=A/months;
@@ -1200,7 +1198,6 @@ function lUpdate(){
       }
       yLabels.push((y+1)+'년');yPrin.push(yp);yInt.push(yi);
     }
-    const intRatio=A>0?((totalInt/A)*100).toFixed(1):0;
     // 원리금균등 대비 이자 절감
     const M_eq=mr>0?A*mr*Math.pow(1+mr,months)/(Math.pow(1+mr,months)-1):A/months;
     let totalInt_eq=0,bal2=A;
@@ -1209,12 +1206,12 @@ function lUpdate(){
     document.getElementById('l-monthly').textContent='변동 (↓ 감소)';
     document.getElementById('l-totalPay').textContent=fmt(A+totalInt);
     document.getElementById('l-totalInt').textContent=fmt(totalInt);
-    document.getElementById('lIntRatio').textContent=intRatio+'%';
     document.getElementById('lFirstPay').textContent='첫달: '+fmt(Math.round(firstMonth));
     document.getElementById('lLastPay').textContent='마지막: '+fmt(Math.round(lastMonth));
     document.getElementById('lIntSaving').textContent='원리금균등 대비 이자 '+fmt(Math.round(saving))+' 절감';
   }
   const tot=A+totalInt;
+  document.getElementById('lIntRatio').textContent=(tot>0?(totalInt/tot*100).toFixed(1):0)+'%'; // 도넛과 같은 기준: 전체 납입금 중 이자
   _donutData={prin:A,int:totalInt};
   drawDonut();
   document.getElementById('lBarPrin').style.width=(tot>0?(A/tot*100).toFixed(1):0)+'%';

@@ -753,18 +753,27 @@ input[type=checkbox]{width:15px;height:15px;accent-color:var(--red);cursor:point
             </div>
           </div>
           <div>
-            <label>부양가족 수 (본인 포함)</label>
+            <label>부양가족 수 (본인·자녀 포함)</label>
             <input type="number" id="sw-family" value="1" min="1" max="20"/>
           </div>
         </div>
         <div class="ig">
           <div>
-            <label>20세 이하 자녀 수</label>
+            <label>8~20세 자녀 수</label>
             <input type="number" id="sw-child" value="0" min="0" max="10"/>
           </div>
           <div>
             <label>비과세 소득 (만원/월)</label>
             <input type="number" id="sw-nontax" value="20" step="1" min="0"/>
+          </div>
+        </div>
+        <div class="ig">
+          <div>
+            <label>기준 연도</label>
+            <select id="sw-year">
+              <option value="2026">2026년</option>
+              <option value="2027">2027년</option>
+            </select>
           </div>
         </div>
         <div class="cards c3">
@@ -787,8 +796,8 @@ input[type=checkbox]{width:15px;height:15px;accent-color:var(--red);cursor:point
         <div class="tax-rows" id="sw-rows"></div>
         <div class="ref warn" style="margin-top:10px;">
           📋 <strong>간이세액표 기준</strong> 월 원천징수 예상액입니다. 연말정산 결과에 따라 실제 세액이 달라질 수 있어요.<br>
-          비과세 소득 기본값 20만원은 식대(월 20만원 한도) 기준이며, 회사 규정에 따라 다를 수 있습니다.<br>
-          <span style="font-size:10px;opacity:.7;">2024년 기준 · 국민연금 상한 590만원 / 건강보험 3.545% / 장기요양 건보료×12.81% / 고용보험 0.9%</span>
+          비과세 소득 기본값 20만원은 연봉에 들어 있는 식대(월 20만원 한도)입니다. 보험료와 세금은 이 금액을 빼고 계산합니다. 식대가 없으면 0을 넣으세요.<br>
+          <span style="font-size:10px;opacity:.7;">보험료는 근로자 부담분 · 국민연금은 월 659만원까지만 부과(2027년 6월까지, 7월에 바뀜) · 간이세액표는 2026년 3월 개정본 · 퇴직금 별도, 상여 없이 12개월로 똑같이 나눈 월급 기준</span>
         </div>
       </div>
     </div>
@@ -1382,6 +1391,13 @@ const TAX={
   // 2027년부터: 10년 이상 거주, 양도가액 30억원 이하 1주택의 기본공제
   longLive:{from:2027,years:10,maxSell:300000,basic:2500},
   finLimit:2000,finRate:.14,grossUp:{2026:.10,2027:.11,etc:0}, // 배당가산율
+  // 4대보험 근로자 부담분 (원 단위). 새해 요율은 한 줄 추가하고 화면의 연도 목록(sw-year)에도 넣으면 됩니다
+  // pen 국민연금(min·max = 기준소득월액 하한·상한), health 건강보험(healthMax = 월 상한), care 장기요양(건보료 대비), emp 고용보험
+  pay:{
+    2026:{pen:.0475,penMin:410000,penMax:6590000,health:.03595,healthMax:4591740,care:.1314,emp:.009},
+    2027:{pen:.05,  penMin:410000,penMax:6590000,health:.03595,healthMax:4715790,care:.1390,emp:.010},
+  },
+  childCut:[0,20830,45830,33330], // 간이세액표 8~20세 자녀 공제(월): 1명, 2명, 3명째부터 1명당 추가
 };
 function incomeTax(t){
   if(t<=0)return 0;
@@ -1548,66 +1564,57 @@ document.getElementById('rt-recv').addEventListener('change',rtUpdate);
 
 /* ════ 연봉 실수령액 계산기 ════ */
 
-// 2024 국세청 간이세액표 (총월급여→부양가족1인 세액, 원 단위) — 선형보간 기준점
-const SW_TAX_PTS = [
-  [1_060_000,       0], [1_500_000,   1_580], [1_800_000,   9_070],
-  [2_000_000,  17_500], [2_200_000,  26_060], [2_500_000,  46_560],
-  [2_800_000,  74_450], [3_000_000,  96_800], [3_200_000, 121_100],
-  [3_500_000, 148_690], [3_800_000, 177_790], [4_000_000, 212_800],
-  [4_200_000, 242_800], [4_500_000, 294_360], [5_000_000, 376_960],
-  [5_500_000, 459_560], [6_000_000, 557_960], [6_500_000, 653_290],
-  [7_000_000, 749_630], [8_000_000, 973_630], [9_000_000,1_199_630],
-  [10_000_000,1_477_630],
-];
-
-function swWithholding(monthlyWon, family, child) {
-  // 1인 기준 세액 (선형보간)
-  let base = 0;
-  if (monthlyWon <= SW_TAX_PTS[0][0]) {
-    base = 0;
-  } else if (monthlyWon >= SW_TAX_PTS[SW_TAX_PTS.length-1][0]) {
-    const [x1,y1] = SW_TAX_PTS[SW_TAX_PTS.length-2];
-    const [x2,y2] = SW_TAX_PTS[SW_TAX_PTS.length-1];
-    base = y2 + (y2-y1)/(x2-x1) * (monthlyWon-x2);
-  } else {
-    for (let i=0; i<SW_TAX_PTS.length-1; i++) {
-      const [x1,y1]=SW_TAX_PTS[i], [x2,y2]=SW_TAX_PTS[i+1];
-      if (monthlyWon >= x1 && monthlyWon < x2) {
-        base = y1 + (y2-y1)/(x2-x1)*(monthlyWon-x1);
-        break;
-      }
-    }
-  }
-  // 부양가족 추가 공제
-  const mw = monthlyWon;
-  const famDed = mw<1_500_000?10_000 : mw<3_000_000?15_000 : mw<4_500_000?20_000 : mw<7_000_000?25_000 : 30_000;
-  const famCredit = (family-1) * famDed;
-  // 자녀세액공제 (연간 → 월 환산)
-  const childAnnual = child===1?150_000 : child===2?350_000 : child>=3?(350_000+(child-2)*300_000) : 0;
-  const childCredit = childAnnual / 12;
-  return Math.max(0, base - famCredit - childCredit);
+/* 근로소득 간이세액표 (소득세법 시행령 별표 2, 2026.2.27. 개정)
+   표를 만든 공식을 그대로 계산합니다. 원본 표 7,106칸과 대조해 모두 10원 이내로 일치.
+   안의 연금 4.5%·상한 449만원은 표를 만들 때 쓰인 값이라 실제 보험료율과 다른 것이 맞습니다. */
+function swTableTax(month, family) {
+  const W=10000, step=month<1.5e6?5000:month<3e6?10000:20000;
+  const m=month>=1e7?1e7:(Math.floor(month/step)+.5)*step; // 표의 각 칸은 구간 가운데 금액으로 계산
+  const Y=m*12, k=Math.min(family,3)-1;
+  const wage=Y<=500*W?Y*.7:Y<=1500*W?350*W+(Y-500*W)*.4:Y<=4500*W?750*W+(Y-1500*W)*.15:Y<=10000*W?1200*W+(Y-4500*W)*.05:1475*W+(Y-10000*W)*.02;
+  let special=[310,360,500][k]*W+Y*(Y<=4500*W?[.04,.04,.07]:Y<=7000*W?[.015,.02,.05]:[.005,.01,.03])[k];
+  if(Y>3000*W&&Y<=4500*W)special-=(Y-3000*W)*.05;
+  if(k===2&&Y>4000*W)special+=(Y-4000*W)*.04;
+  const t=incomeTax((Y-wage-150*W*family-special-Math.min(m,449*W)*.045*12)/W)*W;
+  const limit=Y<=5500*W?66*W:Y<=7000*W?Math.max(63*W,66*W-(Y-5500*W)/2):Math.max(50*W,63*W-(Y-7000*W)/2);
+  const credit=Math.min(limit,t<=50*W?t*.55:27.5*W+(t-50*W)*.3);
+  const tax=Math.floor((t-credit)/120+1e-6)*10;
+  return tax<1000?0:tax;
+}
+function swWithholding(month, family, child) {
+  const at=f=>swTableTax(month,f);
+  // 11명 초과: 10명→11명 차이만큼 계속 뺌
+  let tax=family<=11?at(family):at(11)-(at(10)-at(11))*(family-11);
+  // 월 1,000만원 초과: 별표 2의 계산식
+  const o=month-1e7;
+  if(o>0)tax+=o<=4e6?o*.98*.35+25000:o<=18e6?1397000+(o-4e6)*.98*.38:o<=20e6?6610600+(o-18e6)*.98*.40
+    :o<=35e6?7394600+(o-20e6)*.40:o<=77e6?13394600+(o-35e6)*.42:31034600+(o-77e6)*.45;
+  const c=TAX.childCut;
+  tax-=child<=2?c[child]:c[2]+(child-2)*c[3];
+  return Math.max(0,Math.floor(tax/10+1e-6)*10);
 }
 
 function swUpdate() {
   const annual  = parseFloat(document.getElementById('sw-salary').value)  || 0;
-  const family  = Math.max(1, parseInt(document.getElementById('sw-family').value)  || 1);
   const child   = Math.max(0, parseInt(document.getElementById('sw-child').value)   || 0);
-  const nontax  = parseFloat(document.getElementById('sw-nontax').value)  || 0;
+  // 부양가족 수에는 본인과 자녀가 들어가므로, 적게 넣었으면 맞춰 줌
+  const family  = Math.max(1+child, parseInt(document.getElementById('sw-family').value) || 1);
+  const P       = TAX.pay[document.getElementById('sw-year').value];
 
   const monthly = annual * 10000 / 12;
-  const NP_CAP  = 5_900_000;
+  const nontax  = Math.min(monthly, Math.max(0, parseFloat(document.getElementById('sw-nontax').value) || 0) * 10000);
+  const taxable = monthly - nontax; // 보험료와 세금은 비과세를 뺀 금액으로 계산
+  const won10   = v => Math.floor(v/10+1e-6)*10; // 10원 미만 버림
 
   // 4대보험
-  const np  = Math.min(NP_CAP, monthly) * 0.045;
-  const hi  = monthly * 0.03545;
-  const lc  = hi * 0.1281;
-  const ei  = monthly * 0.009;
+  const penBase = Math.min(P.penMax, Math.max(P.penMin, Math.floor(taxable/1000)*1000));
+  const np  = taxable>0 ? won10(penBase * P.pen) : 0;
+  const hi  = won10(Math.min(P.healthMax, taxable * P.health));
+  const lc  = won10(hi * P.care);
+  const ei  = won10(taxable * P.emp);
 
-  // 소득세 (간이세액표, 비과세 제외 실질 월급여 기준)
-  // 비과세를 뺀 과세급여로 세액 산출 후, 비과세 있으면 세액 약간 줄어듦
-  // 간이세액표는 총급여 기준이므로 그대로 monthly 사용
-  const it  = swWithholding(monthly, family, child);
-  const lt  = it * 0.10;
+  const it  = swWithholding(taxable, family, child);
+  const lt  = won10(it * TAX.local);
 
   const totalDed = np + hi + lc + ei + it + lt;
   const net      = monthly - totalDed;
@@ -1621,15 +1628,17 @@ function swUpdate() {
   document.getElementById('sw-eff-rate').textContent    = effRate.toFixed(1) + '%';
 
   // 공제 명세
+  const pct = r => +(r*100).toFixed(3)+'%';
   const rows = [
-    ['국민연금 (4.5%)',              np,  ''],
-    ['건강보험 (3.545%)',            hi,  ''],
-    ['장기요양보험 (건보료×12.81%)', lc,  ''],
-    ['고용보험 (0.9%)',              ei,  ''],
-    ['근로소득세 (간이세액표)',       it,  ''],
-    ['지방소득세 (소득세×10%)',       lt,  ''],
+    [`국민연금 (${pct(P.pen)})`,             np],
+    [`건강보험 (${pct(P.health)})`,          hi],
+    [`장기요양보험 (건보료×${pct(P.care)})`, lc],
+    [`고용보험 (${pct(P.emp)})`,             ei],
+    ['근로소득세 (간이세액표)', it],
+    ['지방소득세 (소득세×10%)', lt],
   ];
   document.getElementById('sw-rows').innerHTML =
+    (nontax>0?`<div class="tax-row"><span class="tl">과세 대상 월급 (비과세 ${fmt(nontax)} 제외)</span><span class="tv">${fmt(Math.round(taxable))}</span></div>`:'') +
     rows.map(([l, v]) =>
       `<div class="tax-row"><span class="tl">${l}</span><span class="tv">${fmt(Math.round(v))}</span></div>`
     ).join('') +
@@ -1644,6 +1653,8 @@ function swUpdate() {
     swUpdate();
   });
 });
+document.getElementById('sw-year').addEventListener('change', swUpdate);
+document.getElementById('sw-year').value = Math.min(2027, Math.max(2026, new Date().getFullYear()));
 // 방향키 지원 (연봉 100만원 단위)
 document.getElementById('sw-salary').addEventListener('keydown', function(e) {
   if (e.key === 'ArrowUp')   { e.preventDefault(); this.value = Math.max(0, (parseFloat(this.value)||0) + 100); setHint('sw-salary', this.value*10000, 'won'); swUpdate(); }

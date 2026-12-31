@@ -543,7 +543,11 @@ input[type=checkbox]{width:15px;height:15px;accent-color:var(--red);cursor:point
         <div id="d-input-shares" style="display:none;">
           <div class="ig">
             <div><label>보유 주식 수량 (주)</label><div class="input-wrap"><input type="number" id="d-shares" value="100" step="1" min="1"/><span class="input-hint" id="hint-d-shares">100주</span></div></div>
-            <div><label>주당 배당금 (원)</label><div class="input-wrap"><input type="number" id="d-pershare" value="2000" step="100" min="1"/><span class="input-hint" id="hint-d-pershare">2,000원</span></div></div>
+            <div><label>주당 배당금 (원/연)</label><div class="input-wrap"><input type="number" id="d-pershare" value="2000" step="100" min="1"/><span class="input-hint" id="hint-d-pershare">2,000원</span></div></div>
+          </div>
+          <div class="ig">
+            <div><label>현재 주가 (원)</label><div class="input-wrap"><input type="number" id="d-price" value="50000" step="1000" min="1"/><span class="input-hint" id="hint-d-price">5만원</span></div></div>
+            <div><label>투자 원금 · 배당 수익률</label><div class="input-hint" id="d-shares-info" style="font-size:13px;opacity:1;margin-top:9px;">-</div></div>
           </div>
         </div>
         <div class="ig3">
@@ -840,13 +844,15 @@ input[type=checkbox]{width:15px;height:15px;accent-color:var(--red);cursor:point
 const PAD={top:18,bottom:34,left:68,right:14,gap:28};
 const ANIM={};
 
+/* 1억 미만은 원까지, 1억 이상은 만원까지 보여 줌: 356만 6,607원 / 5억 4,722만원 */
 function fmt(n){
-  if(isNaN(n)||n===null)return'-';
-  const abs=Math.abs(n);
-  const sign=n<0?'-':'';
-  if(abs>=1e8)return sign+(abs/1e8).toFixed(1)+'억원';
-  if(abs>=1e4)return sign+Math.round(abs/1e4)+'만원';
-  return sign+Math.round(abs).toLocaleString()+'원';
+  if(n===null||!isFinite(n))return'-';
+  const sign=n<0?'-':'',c=v=>v.toLocaleString('ko-KR');
+  let v=Math.round(Math.abs(n));
+  if(v===0)return'0원';
+  if(v>=1e8)v=Math.round(v/1e4)*1e4;
+  const parts=[[1e12,'조'],[1e8,'억'],[1e4,'만'],[1,'']].map(([u,name])=>{const q=Math.floor(v/u);v-=q*u;return q?c(q)+name:'';}).filter(Boolean);
+  return sign+parts.join(' ')+'원';
 }
 function fmtK(n){
   const abs=Math.abs(n);
@@ -1297,7 +1303,7 @@ function dSyncYears(v){
   dYP.forEach(p=>document.getElementById('dyb'+p).classList.toggle('active',p===v));dUpdate();
 }
 function dSetYears(v){document.getElementById('d-yearsSlider').value=v;dSyncYears(v);document.getElementById('d-yearsSlider').focus();}
-['d-amount','d-yield','d-shares','d-pershare','d-years'].forEach(id=>{
+['d-amount','d-yield','d-shares','d-pershare','d-price','d-years'].forEach(id=>{
   const el=document.getElementById(id);if(el)el.addEventListener('input',dUpdate);
 });
 document.getElementById('d-freq').addEventListener('change',dUpdate);
@@ -1325,8 +1331,8 @@ function dUpdate(){
     const shares=parseFloat(document.getElementById('d-shares').value)||0;
     const pershare=parseFloat(document.getElementById('d-pershare').value)||0;
     annualDivGross=shares*pershare;
-    const dy=(parseFloat(document.getElementById('d-yield').value)||4)/100;
-    invest=dy>0?annualDivGross/dy:0;
+    invest=shares*(parseFloat(document.getElementById('d-price').value)||0);
+    document.getElementById('d-shares-info').textContent=invest>0?fmt(invest)+' · '+(annualDivGross/invest*100).toFixed(2)+'%':'주가를 넣어 주세요';
   }
   const freq=parseInt(document.getElementById('d-freq').value)||4;
   const drip=parseInt(document.getElementById('d-drip').value);
@@ -1334,12 +1340,12 @@ function dUpdate(){
   const taxOn=document.getElementById('d-tax-on').checked;
   const taxRate=taxOn?(parseFloat(document.getElementById('d-tax-rate').value)||0)/100:0;
   const annualDiv=Math.round(annualDivGross*(1-taxRate));
-  document.getElementById('d-tax-label').textContent=taxOn?('(세후 '+((1-taxRate)*100).toFixed(1)+'%)'):'';
+  document.getElementById('d-tax-label').textContent=taxOn?('(세후 '+((1-taxRate)*100).toFixed(1)+'%)'):'(세전)';
   const badge=document.getElementById('d-tax-badge');
-  badge.style.display=taxOn&&annualDivGross>=20000000?'':'none';
+  badge.style.display=taxOn&&annualDivGross>20000000?'':'none';
 
   // DRIP: 올바른 복리 계산 — 원금이 재투자되어 자산이 복리로 성장
-  const qRate=(1-taxRate)*annualDivGross/invest/freq||0;
+  const qRate=invest>0?(1-taxRate)*annualDivGross/invest/freq:0;
   const labels=[],dripVals=[],noDripVals=[],princVals=[];
   let cumDiv=0,dripAsset=invest;
   labels.push('0년');dripVals.push(Math.round(invest));noDripVals.push(Math.round(invest));princVals.push(Math.round(invest));
@@ -1352,7 +1358,7 @@ function dUpdate(){
     noDripVals.push(Math.round(invest+cumDiv));
     princVals.push(Math.round(invest));
   }
-  document.getElementById('d-annual').textContent=fmt(annualDiv)+(taxOn?' (세후)':' (세전)');
+  document.getElementById('d-annual').textContent=fmt(annualDiv);
   document.getElementById('d-monthly').textContent=fmt(Math.round(annualDiv/12));
   document.getElementById('d-total').textContent=fmt(cumDiv);
   document.getElementById('d-drip-val').textContent=fmt(Math.round(dripAsset));
@@ -1664,39 +1670,47 @@ document.getElementById('sw-salary').addEventListener('keydown', function(e) {
 /* ════ 플로팅 계산기 ════ */
 (function(){
   let open=false,cur='0',expr='',op=null,prev=null,waitNext=true;
+  const ERR='계산할 수 없음';
+  /* 쉼표를 넣어 보여 줌. 15자리를 넘으면 1.23×10^20 꼴 */
+  function show(t){
+    if(t===ERR||t==='-')return t;
+    const n=parseFloat(t),a=Math.abs(n);
+    if(a>=1e15||(a>0&&a<1e-9)){const [m,e]=n.toExponential(8).split('e');return parseFloat(m)+'×10^'+parseInt(e);}
+    if(/e/.test(t))t=n.toFixed(15).replace(/0+$/,'');
+    const [i,d]=t.split('.');
+    return i.replace(/\B(?=(\d{3})+$)/g,',')+(d===undefined?'':'.'+d);
+  }
   function disp(){
-    let s=cur;
-    if(s.replace(/[^0-9]/g,'').length>10)s=parseFloat(cur).toPrecision(8).replace(/\.?0+$/,'');
-    document.getElementById('cNum').textContent=s;
+    const el=document.getElementById('cNum'),t=show(cur);
+    el.textContent=t;el.style.fontSize=t.length>17?'15px':t.length>12?'19px':'';
     document.getElementById('cExpr').textContent=expr||'\u00a0';
   }
   function calc(a,b,o){
-    if(o==='/')return b===0?0:Math.round(a/b*1e10)/1e10;
-    if(o==='*')return Math.round(a*b*1e10)/1e10;
-    if(o==='+')return Math.round((a+b)*1e10)/1e10;
-    if(o==='-')return Math.round((a-b)*1e10)/1e10;
-    return b;
+    const r=o==='/'?(b===0?NaN:a/b):o==='*'?a*b:o==='+'?a+b:o==='-'?a-b:b;
+    return isFinite(r)?parseFloat(r.toPrecision(15)):NaN; // 0.1+0.2 같은 끝자리 오차 정리
   }
+  const str=n=>isNaN(n)?ERR:String(n);
   window.calcToggle=function(){open=!open;document.getElementById('calcPanel').classList.toggle('open',open);};
   window.ck=function(k){
+    if(cur===ERR&&!/^[\d.]$/.test(k))k='AC'; // 오류 뒤 숫자가 아닌 키는 처음부터
     if(k==='AC'){cur='0';expr='';op=null;prev=null;waitNext=true;}
     else if(k==='+/-'){if(cur!=='0')cur=String(-parseFloat(cur));}
     else if(k==='%'){cur=String(parseFloat(cur)/100);}
     else if(['/','*','+','-'].includes(k)){
-      if(op&&!waitNext){prev=calc(parseFloat(prev),parseFloat(cur),op);cur=String(prev);}
+      if(op&&!waitNext){prev=calc(parseFloat(prev),parseFloat(cur),op);cur=str(prev);if(cur===ERR){expr='';op=null;prev=null;waitNext=true;return disp();}}
       else prev=parseFloat(cur);
       op=k;waitNext=true;
       const sym={'/':'÷','*':'×','+':'+','-':'−'}[k];
-      expr=cur+' '+sym;
+      expr=show(cur)+' '+sym;
     }
     else if(k==='='){
       if(op&&prev!==null){
         const res=calc(parseFloat(prev),parseFloat(cur),op);
-        expr=expr+(waitNext?'':cur)+' =';cur=String(res);op=null;prev=null;waitNext=true;
+        expr=expr+' '+show(cur)+' =';cur=str(res);op=null;prev=null;waitNext=true;
       }
     }
     else if(k==='.'){if(waitNext){cur='0.';waitNext=false;}else if(!cur.includes('.'))cur+='.'; }
-    else{if(waitNext){cur=k;waitNext=false;}else cur=(cur==='0'?k:cur+k);}
+    else{if(waitNext){cur=k;waitNext=false;}else if(cur.replace(/\D/g,'').length<15)cur=(cur==='0'?k:cur+k);}
     disp();
   };
   document.addEventListener('click',e=>{
@@ -1715,7 +1729,7 @@ document.getElementById('sw-salary').addEventListener('keydown', function(e) {
 function initHints(){
   const map={
     'c-principal':'won','c-monthly':'won',
-    'd-amount':'won','d-shares':'shares','d-pershare':'won','d-years':'year',
+    'd-amount':'won','d-shares':'shares','d-pershare':'won','d-price':'won','d-years':'year',
     'l-amount':'eok','l-rate':'pct','l-years':'year',
     'sw-salary':'wan',
     'te-salary':'wan',

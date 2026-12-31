@@ -4,6 +4,15 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>금융 계산기</title>
+<meta name="description" content="대출, 복리, 배당, 세금, 퇴직금, 연봉 실수령액 계산기"/>
+<meta name="theme-color" content="#ffffff"/>
+<meta name="format-detection" content="telephone=no"/>
+<link rel="manifest" href="manifest.webmanifest"/>
+<link rel="icon" href="icon-192.png"/>
+<link rel="apple-touch-icon" href="icon-180.png"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-title" content="금융 계산기"/>
 <style>
 /* ── 변수 ── */
 :root{
@@ -80,6 +89,19 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans KR',sans
 }
 .theme-btn:hover{background:var(--btn-hover);color:var(--text-1);}
 .theme-icon{font-size:14px;width:20px;text-align:center;}
+.theme-btn[hidden]{display:none;}
+.how-to{
+  margin:auto;width:min(340px,calc(100vw - 40px));padding:22px;border:none;border-radius:16px;
+  background:var(--bg-card);color:var(--text-1);box-shadow:0 10px 36px rgba(0,0,0,.3);
+}
+.how-to::backdrop{background:rgba(0,0,0,.45);}
+.how-to h2{font-size:16px;margin-bottom:12px;}
+.how-to ol{padding-left:20px;font-size:14px;line-height:1.6;color:var(--text-2);}
+.how-to li{margin-bottom:6px;}
+.how-to button{
+  width:100%;margin-top:12px;padding:11px;border:none;border-radius:10px;
+  background:var(--green);color:#fff;font-size:14px;font-weight:600;cursor:pointer;
+}
 
 /* ── 메인 ── */
 .main-area{
@@ -103,7 +125,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans KR',sans
   width:100%;max-width:720px;background:var(--bg-card);
   border-left:.5px solid var(--border);border-right:.5px solid var(--border);
   border-bottom:.5px solid var(--border);padding:22px 28px;
-  height:calc(100vh - var(--header-h));overflow:hidden;
+  height:calc(100vh - var(--header-h));height:calc(100dvh - var(--header-h));overflow:hidden;
   display:flex;flex-direction:column;
   box-shadow:0 2px 24px var(--shadow);
   transition:background .25s,border-color .25s;
@@ -334,6 +356,8 @@ input[type=checkbox]{width:15px;height:15px;accent-color:var(--red);cursor:point
   .ig3{grid-template-columns:1fr 1fr;}
   .donut-wrap{grid-template-columns:1fr;justify-items:center;}
   .calc-fab{right:14px;bottom:18px;}
+  /* 아이폰은 16px보다 작은 칸을 누르면 화면을 확대함 */
+  .panel input[type=number],.panel select{font-size:16px!important;}
   .calc-panel{right:14px;bottom:76px;width:calc(100vw - 66px);max-width:228px;}
 }
 </style>
@@ -377,6 +401,10 @@ input[type=checkbox]{width:15px;height:15px;accent-color:var(--red);cursor:point
     </div>
   </nav>
   <div class="sidebar-bottom">
+    <button class="theme-btn" id="installBtn" aria-label="앱으로 설치" title="앱으로 설치" hidden>
+      <span class="theme-icon">📲</span>
+      <span>앱으로 설치</span>
+    </button>
     <button class="theme-btn" onclick="toggleTheme()">
       <span class="theme-icon" id="themeIcon">🌙</span>
       <span id="themeLabel">다크 모드</span>
@@ -810,6 +838,13 @@ input[type=checkbox]{width:15px;height:15px;accent-color:var(--red);cursor:point
 </div><!-- /main-area -->
 </div><!-- /app-layout -->
 
+<!-- 설치 방법 안내 -->
+<dialog class="how-to" id="howTo" aria-labelledby="howTitle">
+  <h2 id="howTitle">홈 화면에 추가해 주세요</h2>
+  <ol id="howSteps"></ol>
+  <button type="button" onclick="document.getElementById('howTo').close()">확인</button>
+</dialog>
+
 <!-- 플로팅 계산기 -->
 <button class="calc-fab" id="calcFab" onclick="calcToggle()" title="계산기">
   <svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2.5"/>
@@ -1058,10 +1093,12 @@ document.querySelectorAll('.stab[data-tax]').forEach(btn=>{
 
 
 /* ════ 다크모드 ════ */
+// 휴대폰 위쪽 상태 표시줄 색을 화면에 맞춤
+function syncThemeColor(t){document.querySelector('meta[name=theme-color]').content=t==='dark'?'#1c1c1c':'#ffffff';}
 function toggleTheme(){
   const html=document.documentElement;
   const next=html.getAttribute('data-theme')==='dark'?'light':'dark';
-  html.setAttribute('data-theme',next);
+  html.setAttribute('data-theme',next);syncThemeColor(next);
   document.getElementById('themeIcon').textContent=next==='dark'?'☀️':'🌙';
   document.getElementById('themeLabel').textContent=next==='dark'?'라이트 모드':'다크 모드';
   try{localStorage.setItem('theme',next);}catch(e){}
@@ -1071,7 +1108,7 @@ function toggleTheme(){
 (function(){
   let s;try{s=localStorage.getItem('theme');}catch(e){}
   if(!s)s=window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';
-  document.documentElement.setAttribute('data-theme',s);
+  document.documentElement.setAttribute('data-theme',s);syncThemeColor(s);
   document.getElementById('themeIcon').textContent=s==='dark'?'☀️':'🌙';
   document.getElementById('themeLabel').textContent=s==='dark'?'라이트 모드':'다크 모드';
 })();
@@ -1720,6 +1757,34 @@ document.getElementById('sw-salary').addEventListener('keydown', function(e) {
     const map={'0':'0','1':'1','2':'2','3':'3','4':'4','5':'5','6':'6','7':'7','8':'8','9':'9','+':'+','-':'-','*':'*','/':'/','Enter':'=','=':'=','Escape':'AC','.':'.',',':'.'};
     if(map[e.key]){e.preventDefault();ck(map[e.key]);}
   });
+})();
+
+/* ════ 앱으로 설치 ════ */
+(function(){
+  if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(console.error);
+  const btn=document.getElementById('installBtn'),how=document.getElementById('howTo');
+  const asApp=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+  const inApp=/KAKAOTALK|NAVER\(|Instagram|FBAN|FBAV|Line\//i.test(navigator.userAgent); // 다른 앱 안의 브라우저는 설치할 수 없음
+  const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  let ask=null; // 크롬·엣지가 주는 설치 창
+  if(asApp||!location.protocol.startsWith('http'))return;
+  btn.hidden=!matchMedia('(pointer: coarse)').matches;
+  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e;btn.hidden=false;});
+  window.addEventListener('appinstalled',()=>{btn.hidden=true;});
+  btn.onclick=async()=>{
+    if(ask){
+      const a=ask;ask=null; // 한 번만 쓸 수 있음
+      a.prompt();
+      if((await a.userChoice).outcome==='accepted')btn.hidden=true;
+      return;
+    }
+    const steps=inApp?['메뉴에서 "다른 브라우저로 열기"를 눌러 크롬이나 사파리로 열어 주세요.','거기서 이 버튼을 다시 눌러 주세요.']
+      :isIOS?['브라우저의 공유 버튼(네모에서 화살표가 나오는 모양)을 눌러 주세요. 안 보이면 ⋯ 안에 있어요.','목록을 올려 "홈 화면에 추가"를 눌러 주세요.','오른쪽 위 "추가"를 눌러 주세요.']
+      :['브라우저 메뉴(⋮ 또는 ≡)를 열어 주세요.','"홈 화면에 추가" 또는 "앱 설치"를 눌러 주세요.','홈 화면의 금융 계산기 아이콘으로 열어 주세요.'];
+    document.getElementById('howSteps').replaceChildren(...steps.map(t=>Object.assign(document.createElement('li'),{textContent:t})));
+    how.showModal();
+  };
+  how.onclick=e=>{if(e.target===how)how.close();}; // 바깥을 눌러도 닫힘
 })();
 
 /* ════ 힌트 초기화 ════ */
